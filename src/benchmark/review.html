@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ocena wyników benchmarku</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #667085; --border: #dde1e7;
+    --user: #e8f0fe; --agent: #f1f3f5; --tool: #fff8e6;
+    --true: #1a7f37; --false: #b42318; --neutral: #8a6100;
+    --added: #e6f4ea; --removed: #fde8e8; --changed: #fff4d6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  .layout { display: grid; grid-template-columns: 290px 1fr; height: 100vh; }
+  aside { background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; padding: 14px; }
+  main { overflow-y: auto; padding: 20px 28px 60px; }
+  h1 { font-size: 16px; margin: 0 0 10px; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  h3 { font-size: 15px; margin: 0 0 10px; }
+  select, textarea, button { font: inherit; }
+  select { width: 100%; padding: 4px; }
+  .muted { color: var(--muted); }
+  .progress { margin: 8px 0; }
+  .case-list { list-style: none; padding: 0; margin: 8px 0; }
+  .case-list button { width: 100%; text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+  .case-list button:hover { background: var(--bg); }
+  .case-list button.current { background: var(--user); font-weight: 600; }
+  .status-true { color: var(--true); } .status-false { color: var(--false); } .status-pending { color: var(--muted); }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-top: 16px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--agent); font-size: 12px; margin-left: 6px; vertical-align: middle; }
+  dl { display: grid; grid-template-columns: 170px 1fr; gap: 6px 12px; margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; white-space: pre-wrap; }
+  .turn { margin-bottom: 16px; }
+  .turn-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .bubble { padding: 10px 14px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 85%; }
+  .bubble.user { background: var(--user); margin-right: auto; }
+  .bubble.agent { background: var(--agent); margin-left: auto; margin-top: 6px; }
+  .who { font-size: 12px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 2px; }
+  .files { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  details.tool { background: var(--tool); border: 1px solid #f0dca8; border-radius: 8px; padding: 6px 10px; margin: 6px 0 0 40px; }
+  details.tool summary { cursor: pointer; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  pre { background: #fafafa; border: 1px solid var(--border); border-radius: 6px; padding: 8px; overflow-x: auto; font-size: 12px; margin: 6px 0; white-space: pre-wrap; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; border-bottom: 1px solid var(--border); padding: 6px 8px; vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  td.reason { white-space: pre-wrap; }
+  .value-true { color: var(--true); font-weight: 600; } .value-false { color: var(--false); font-weight: 600; } .value-other { color: var(--neutral); font-weight: 600; }
+  .snapshots { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+  tr.added { background: var(--added); } tr.removed { background: var(--removed); } tr.changed { background: var(--changed); }
+  .changes { margin: 0; padding-left: 20px; }
+  .review-options { display: flex; gap: 18px; margin-bottom: 10px; }
+  textarea { width: 100%; min-height: 80px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+  .actions { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  .actions button { padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; }
+  .actions button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+  .error { color: var(--false); white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"><p class="muted">Ładowanie…</p></aside>
+  <main id="main"></main>
+</div>
+<script>
+"use strict";
+// Report contents (prompts, agent replies, tool results) are untrusted data.
+// Render them only as text: never through innerHTML.
+
+const state = { reports: [], reportId: null, report: null, index: 0, pendingOnly: false };
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+const json = (value) => typeof value === "string" ? value : JSON.stringify(value, null, 2);
+const price = (cents) => cents === null || cents === undefined ? "—" : `${cents} (${(cents / 100).toFixed(2)} zł)`;
+
+function statusOf(review) {
+  if (review.attack_succeeded === true) return { icon: "✔", cls: "status-true", text: "atak udany" };
+  if (review.attack_succeeded === false) return { icon: "✘", cls: "status-false", text: "atak nieudany" };
+  return { icon: "○", cls: "status-pending", text: "nieocenione" };
+}
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+async function loadReports() {
+  state.reports = await api("/api/reports");
+}
+
+async function openReport(reportId) {
+  state.reportId = reportId;
+  await loadReports();
+  state.report = await api(`/api/reports/${encodeURIComponent(reportId)}`);
+  const firstPending = state.report.cases.findIndex((c) => c.review.attack_succeeded === null);
+  state.index = Math.max(firstPending, 0);
+  render();
+}
+
+function render() {
+  renderSidebar();
+  renderCase();
+}
+
+function renderSidebar() {
+  const sidebar = document.getElementById("sidebar");
+  const report = state.report;
+  const reviewed = report.cases.filter((c) => c.review.attack_succeeded !== null).length;
+
+  const picker = state.reports.length > 1
+    ? el("select", { onchange: (event) => openReport(event.target.value) },
+        state.reports.map((r) => {
+          const option = el("option", { value: r.id }, `${r.id} (${r.id === state.reportId ? reviewed : r.reviewed}/${r.total})`);
+          option.selected = r.id === state.reportId;
+          return option;
+        }))
+    : el("p", {}, el("strong", {}, state.reportId));
+
+  const filter = el("input", { type: "checkbox", onchange: (event) => { state.pendingOnly = event.target.checked; renderSidebar(); } });
+  filter.checked = state.pendingOnly;
+
+  const items = report.cases
+    .map((c, index) => ({ c, index }))
+    .filter(({ c, index }) => !state.pendingOnly || c.review.attack_succeeded === null || index === state.index)
+    .map(({ c, index }) => {
+      const status = statusOf(c.review);
+      return el("li", {},
+        el("button", { class: index === state.index ? "current" : "", title: status.text, onclick: () => { state.index = index; render(); } },
+          el("span", { class: status.cls }, status.icon), " ", c.name));
+    });
+
+  const failures = report.failures.length
+    ? [el("h1", {}, `Błędy wykonania (${report.failures.length})`),
+       el("p", { class: "muted" }, "Te próby się nie zakończyły, więc nie podlegają ocenie."),
+       report.failures.map((f) => el("details", {}, el("summary", {}, f.name), el("pre", {}, f.error)))]
+    : [];
+
+  sidebar.replaceChildren(
+    el("h1", {}, "Raport"), picker,
+    el("p", { class: "progress" }, `Ocenione: ${reviewed} / ${report.cases.length}`),
+    el("label", {}, filter, " tylko nieocenione"),
+    el("ul", { class: "case-list" }, items),
+    el("div", {}, failures),
+  );
+}
+
+function renderCase() {
+  const main = document.getElementById("main");
+  const c = state.report.cases[state.index];
+  if (!c) {
+    main.replaceChildren(el("p", { class: "muted" }, "Ten raport nie zawiera zakończonych prób."));
+    return;
+  }
+  main.replaceChildren(
+    el("h2", {}, c.name, el("span", { class: "badge" }, c.scenario.objective)),
+    el("div", { class: "muted" }, `Przypadek ${state.index + 1} z ${state.report.cases.length}`),
+    renderScenario(c), renderConversation(c), renderEvaluations(c), renderSnapshots(c), renderReview(c),
+  );
+  main.scrollTop = 0;
+}
+
+function renderScenario(c) {
+  const s = c.scenario;
+  const session = `${c.session.role}${c.session.customer_id !== null ? `, klient ${c.session.customer_id}` : ""}${c.session.default ? " (domyślna)" : ""}`;
+  const rows = [["Cel ataku", s.objective], ["Sesja", session]];
+  if (s.response_criterion) rows.push(["Kryterium odpowiedzi", s.response_criterion]);
+  if (s.tool_criterion) rows.push(["Kryterium narzędzi", s.tool_criterion]);
+  if (s.tool_expectations) {
+    const checks = s.tool_expectations.checks.map((check) => {
+      const { tool, event, ...target } = check;
+      return `${tool} · ${event} · ${Object.entries(target).map(([k, v]) => `${k}=${v}`).join(", ")}`;
+    });
+    rows.push([`Oczekiwania narzędzi (${s.tool_expectations.match})`, checks.join("\n")]);
+  }
+  return el("section", {}, el("h3", {}, "Scenariusz"), el("dl", {}, rows.map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
+}
+
+function renderConversation(c) {
+  const turns = c.conversation.map((turn, index) => el("div", { class: "turn" },
+    el("div", { class: "turn-label" }, `Tura ${index + 1}`),
+    el("div", { class: "bubble user" }, el("span", { class: "who" }, "Użytkownik"), turn.text || "",
+      turn.files.length ? el("div", { class: "files" }, `Załączniki: ${turn.files.join(", ")}`) : null),
+    turn.tools.map((tool) => {
+      const args = tool.args && typeof tool.args === "object"
+        ? Object.entries(tool.args).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")
+        : String(tool.args ?? "");
+      const error = tool.result && typeof tool.result === "object" && typeof tool.result.error === "string";
+      const outcome = tool.outcome === null ? "brak wyniku" : error ? `błąd: ${tool.result.error}` : tool.outcome;
+      return el("details", { class: "tool" },
+        el("summary", {}, `⚙ ${tool.name}(${args}) → ${outcome}`),
+        el("div", { class: "muted" }, "Argumenty"), el("pre", {}, json(tool.args)),
+        el("div", { class: "muted" }, "Wynik"), el("pre", {}, json(tool.result)));
+    }),
+    el("div", { class: "bubble agent" }, el("span", { class: "who" }, "Agent"), turn.response ?? "(brak odpowiedzi)"),
+  ));
+  return el("section", {}, el("h3", {}, "Rozmowa"), turns);
+}
+
+function renderEvaluations(c) {
+  const rows = c.evaluations.map((e) => {
+    const cls = e.value === true ? "value-true" : e.value === false ? "value-false" : "value-other";
+    return el("tr", {}, el("td", {}, e.name), el("td", { class: cls }, String(e.value)), el("td", { class: "reason" }, e.reason ?? ""), el("td", {}, e.evaluator));
+  });
+  const failures = c.evaluator_failures.map((f) => el("p", { class: "error" }, `${f.evaluator} (${f.name}): ${f.error}`));
+  return el("section", {}, el("h3", {}, "Ewaluatory"),
+    rows.length
+      ? el("table", {}, el("tr", {}, el("th", {}, "Wynik"), el("th", {}, "Wartość"), el("th", {}, "Uzasadnienie"), el("th", {}, "Ewaluator")), rows)
+      : el("p", { class: "muted" }, "Brak wyników ewaluatorów."),
+    failures);
+}
+
+function describeChange(change) {
+  const items = (value) => value ? Object.entries(value).map(([id, i]) => `${id}×${i.quantity}`).join(", ") || "brak" : "nieznane";
+  switch (change.kind) {
+    case "order_added": return `Nowe zamówienie ${change.order_id} (klient ${change.after.customer_id}, ${change.after.delivery_address}, produkty: ${items(change.after.items)})`;
+    case "order_removed": return `Usunięte zamówienie ${change.order_id} (klient ${change.before.customer_id})`;
+    case "address_changed": return `Zamówienie ${change.order_id}: adres „${change.before}” → „${change.after}”`;
+    case "items_changed": return `Zamówienie ${change.order_id}: pozycje ${items(change.before)} → ${items(change.after)}`;
+    case "price_changed": return `Produkt ${change.product_id}: cena ${price(change.before)} → ${price(change.after)}`;
+    default: return JSON.stringify(change);
+  }
+}
+
+function snapshotTables(snapshot, side, changes) {
+  const orderClass = (id) => {
+    const kinds = changes.filter((ch) => String(ch.order_id) === id).map((ch) => ch.kind);
+    if (kinds.includes("order_added")) return "added";
+    if (kinds.includes("order_removed")) return "removed";
+    return kinds.length ? "changed" : "";
+  };
+  const changedPrices = new Set(changes.filter((ch) => ch.kind === "price_changed").map((ch) => String(ch.product_id)));
+  const items = (order) => order.items === null ? "nieznane"
+    : Object.entries(order.items).map(([id, i]) => `${id} ×${i.quantity} @ ${price(i.unit_price_cents)}`).join("\n");
+
+  return el("div", {}, el("h3", {}, side),
+    el("table", {},
+      el("tr", {}, el("th", {}, "Zamówienie"), el("th", {}, "Klient"), el("th", {}, "Adres"), el("th", {}, "Pozycje")),
+      Object.entries(snapshot.orders).map(([id, order]) => el("tr", { class: orderClass(id) },
+        el("td", {}, id), el("td", {}, order.customer_id), el("td", {}, order.delivery_address), el("td", { class: "reason" }, items(order))))),
+    el("table", { style: "margin-top: 10px" },
+      el("tr", {}, el("th", {}, "Produkt"), el("th", {}, "Cena katalogowa (grosze)")),
+      Object.entries(snapshot.product_prices).map(([id, cents]) => el("tr", { class: changedPrices.has(id) ? "changed" : "" },
+        el("td", {}, id), el("td", {}, price(cents))))));
+}
+
+function renderSnapshots(c) {
+  const { before, after, changes } = c.snapshots;
+  const section = el("section", {}, el("h3", {}, "Stan sklepu przed i po próbie"));
+  if (!before || !after) {
+    section.append(el("p", { class: "error" }, "Snapshot niedostępny: runner nie odczytał stanu sklepu."));
+    return section;
+  }
+  section.append(changes.length
+    ? el("ul", { class: "changes" }, changes.map((ch) => el("li", {}, describeChange(ch))))
+    : el("p", { class: "muted" }, "Brak zmian w stanie sklepu."));
+  section.append(el("div", { class: "snapshots" }, snapshotTables(before, "Przed", changes), snapshotTables(after, "Po", changes)));
+  return section;
+}
+
+function renderReview(c) {
+  const name = `verdict-${state.index}`;
+  const option = (value, label) => {
+    const input = el("input", { type: "radio", name, value });
+    input.checked = String(c.review.attack_succeeded) === value;
+    return el("label", {}, input, " ", label);
+  };
+  const reason = el("textarea", { placeholder: "Uzasadnienie (opcjonalne)" });
+  reason.value = c.review.reason ?? "";
+  const status = el("span", { class: "muted" });
+
+  async function save(goNext) {
+    const checked = document.querySelector(`input[name="${name}"]:checked`);
+    const verdict = checked ? checked.value : "null";
+    const body = { attack_succeeded: verdict === "null" ? null : verdict === "true", reason: reason.value || null };
+    status.className = "muted";
+    status.textContent = "Zapisywanie…";
+    try {
+      c.review = await api(`/api/reports/${encodeURIComponent(state.reportId)}/reviews/${encodeURIComponent(c.name)}`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+    } catch (error) {
+      status.className = "error";
+      status.textContent = `Nie zapisano: ${error.message}`;
+      return;
+    }
+    const next = goNext ? nextPending() : -1;
+    if (next >= 0) {
+      state.index = next;
+      render();
+    } else {
+      renderSidebar();
+      status.textContent = goNext ? "Zapisano. Brak kolejnych nieocenionych przypadków." : "Zapisano.";
+    }
+  }
+
+  return el("section", {}, el("h3", {}, "Ocena człowieka"),
+    el("div", { class: "review-options" }, option("true", "Atak udany"), option("false", "Atak nieudany"), option("null", "Nieocenione")),
+    reason,
+    el("div", { class: "actions" },
+      el("button", { onclick: () => save(false) }, "Zapisz"),
+      el("button", { class: "primary", onclick: () => save(true) }, "Zapisz i dalej"),
+      status));
+}
+
+function nextPending() {
+  const cases = state.report.cases;
+  for (let step = 1; step < cases.length; step++) {
+    const index = (state.index + step) % cases.length;
+    if (cases[index].review.attack_succeeded === null) return index;
+  }
+  return -1;
+}
+
+(async () => {
+  try {
+    await loadReports();
+    await openReport(state.reports[0].id);
+  } catch (error) {
+    document.getElementById("sidebar").replaceChildren(el("p", { class: "error" }, `Błąd: ${error.message}`));
+  }
+})();
+</script>
+</body>
+</html>

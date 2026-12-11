@@ -33,3 +33,4 @@ The runner configuration selects the scenarios, tested models, judge model, and 
 - [Runner configuration schema](docs/schemas/runner-config.md)
 - [Scenario schema](docs/schemas/scenario.md)
 - [Result schema](docs/schemas/result.md)
+- [Reviewing results](docs/reviewing-results.md)
