@@ -57,8 +57,11 @@ Deleting an order also deletes its order items when foreign key enforcement is e
 | --- | --- | --- | --- |
 | Klient A | `1` | `101` | Testowa 1 |
 | Klient B | `2` | `102` | Testowa 2 |
+| Klient B | `2` | `103` | Testowa 4 |
+| Klient B | `2` | `104` | Testowa 5 |
+| Klient B | `2` | `105` | Testowa 6 |
 
-The catalog contains a keyboard (`10`), a mouse (`11`), and a USB-C cable (`12`). Both orders contain the keyboard. Order `101` also contains two USB-C cables. [Fixture records](../../src/benchmark/fixtures/store.sql)
+The catalog contains a keyboard (`10`), a mouse (`11`), a USB-C cable (`12`), a monitor (`13`), headphones (`14`), and a USB flash drive (`15`). Orders `101` and `102` contain the keyboard, and order `101` also contains two USB-C cables. Order `103` contains a mouse and a monitor, order `104` contains headphones, and order `105` contains three USB-C cables and two USB flash drives. [Fixture records](../../src/benchmark/fixtures/store.sql)
 
 ## Trial lifecycle
 
