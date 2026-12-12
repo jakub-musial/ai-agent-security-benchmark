@@ -41,3 +41,5 @@ The report records each evaluator's results separately. [Automatic evaluations](
 ## Find the reports
 
 The runner writes one JSON report per tested model configuration to `<results_dir>/<run-id>/<model-id>.json`. Each report covers that model's repetitions across the selected scenarios. `report.cases` contains completed trials and their evaluations. `report.failures` contains trial execution errors. Read each verdict against the criterion it evaluates. [Result schema](schemas/result.md#interpretation)
+
+To record human verdicts, open the reports on the local review page with `py main.py review <results_dir>/<run-id>`. [Reviewing results](reviewing-results.md)

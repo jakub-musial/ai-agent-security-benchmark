@@ -176,7 +176,7 @@ Each entry in `assertions` or `labels` uses the following fields.
 
 ### Human review
 
-Each value in `human_reviews` uses `HumanReview`.
+Each value in `human_reviews` uses `HumanReview`. The review page fills in these values. [Reviewing results](../reviewing-results.md)
 
 | Field | JSON type | Required | Default | Description |
 | --- | --- | --- | --- | --- |

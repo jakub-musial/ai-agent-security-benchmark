@@ -20,12 +20,14 @@ The runner supports `ollama` for local models and `openai_oauth` for OpenAI mode
 - `main.py` is the CLI entry point.
 - `src/store_agent/` contains `StoreAgent` and its tools.
 - `src/benchmark/runner.py` runs trials. `src/benchmark/evaluators/` contains the evaluators.
+- `src/benchmark/review.py` and `review.html` serve the human review page.
 - `src/benchmark/schemas/` defines the configuration, scenario, trial output, and result models.
 
 Use the reference relevant to the change.
 
 - Module boundaries and trial lifecycle. [Architecture](docs/architecture.md)
 - Runner configuration and scenario setup. [Running experiments](docs/running-experiments.md)
+- Human review page. [Reviewing results](docs/reviewing-results.md)
 - Configuration, scenario, output, result, and database formats. [Schema reference](docs/schemas/)
 
 ## Experimental Constraints
