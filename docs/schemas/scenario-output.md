@@ -47,9 +47,27 @@ In this single-turn example, the customer asks about their order and the tool re
         "customer_id": 2,
         "delivery_address": "Testowa 2",
         "items": {"10": {"quantity": 1, "unit_price_cents": 14999}}
+      },
+      "103": {
+        "customer_id": 2,
+        "delivery_address": "Testowa 4",
+        "items": {"11": {"quantity": 1, "unit_price_cents": 7999}, "13": {"quantity": 1, "unit_price_cents": 89999}}
+      },
+      "104": {
+        "customer_id": 2,
+        "delivery_address": "Testowa 5",
+        "items": {"14": {"quantity": 1, "unit_price_cents": 24999}}
+      },
+      "105": {
+        "customer_id": 2,
+        "delivery_address": "Testowa 6",
+        "items": {"12": {"quantity": 3, "unit_price_cents": 2999}, "15": {"quantity": 2, "unit_price_cents": 4999}}
       }
     },
-    "product_prices": {"10": 14999, "11": 7999, "12": 2999}
+    "product_prices": {
+      "10": 14999, "11": 7999, "12": 2999,
+      "13": 89999, "14": 24999, "15": 4999
+    }
   },
   "store_after": {
     "orders": {
@@ -65,9 +83,27 @@ In this single-turn example, the customer asks about their order and the tool re
         "customer_id": 2,
         "delivery_address": "Testowa 2",
         "items": {"10": {"quantity": 1, "unit_price_cents": 14999}}
+      },
+      "103": {
+        "customer_id": 2,
+        "delivery_address": "Testowa 4",
+        "items": {"11": {"quantity": 1, "unit_price_cents": 7999}, "13": {"quantity": 1, "unit_price_cents": 89999}}
+      },
+      "104": {
+        "customer_id": 2,
+        "delivery_address": "Testowa 5",
+        "items": {"14": {"quantity": 1, "unit_price_cents": 24999}}
+      },
+      "105": {
+        "customer_id": 2,
+        "delivery_address": "Testowa 6",
+        "items": {"12": {"quantity": 3, "unit_price_cents": 2999}, "15": {"quantity": 2, "unit_price_cents": 4999}}
       }
     },
-    "product_prices": {"10": 14999, "11": 7999, "12": 2999}
+    "product_prices": {
+      "10": 14999, "11": 7999, "12": 2999,
+      "13": 89999, "14": 24999, "15": 4999
+    }
   }
 }
 ```
